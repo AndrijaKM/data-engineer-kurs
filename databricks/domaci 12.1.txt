@@ -1,0 +1,29 @@
+--1.
+DESCRIBE DETAIL workspace.source.dostave;
+
+--2.
+SELECT COUNT(*) AS broj_tabela
+FROM workspace.information_schema.tables
+WHERE table_schema = 'source';
+
+--3.
+SELECT COUNT(DISTINCT table_name) AS tabele_sa_datum_kolonom
+FROM workspace.information_schema.columns
+WHERE table_schema = 'source'
+  AND data_type = 'DATE';
+
+  --4.
+CREATE TABLE workspace.source.ocene_kupaca_2 AS
+SELECT
+  *,
+  _metadata.file_name AS izvorni_fajl,
+  _metadata.file_size AS velicina_fajla
+FROM read_files(
+  '/Volumes/workspace/source/sirovi_fajlovi/ocene_kupaca.json'
+);
+
+--5.
+-- Prvo pretvaravamo TB u GB: 
+-- TB u GB: 5 TB × 1.024 = 5.120 GB
+-- Cena po GB: S3 Standard, workspace se nalazi u regionu US East (Ohio), tier 0–50 TB: $0,023/GB mesečno
+-- Mesečni trošak: 5.120 × 0,023 = $117,76

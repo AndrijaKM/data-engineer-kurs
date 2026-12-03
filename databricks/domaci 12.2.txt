@@ -1,0 +1,29 @@
+SELECT k.naziv, COUNT(*) AS broj_dostava
+FROM workspace.source.dostave d
+JOIN workspace.source.kurirske_sluzbe k
+  ON d.courier_id = k.courier_id
+GROUP BY k.naziv
+ORDER BY broj_dostava DESC;
+
+SELECT
+  CONCAT('Ocena ', ocena, ': ', COUNT(*), ' (',
+         ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2), '%)') AS rezultat
+FROM workspace.source.ocene_kupaca
+GROUP BY ocena
+ORDER BY ocena;
+
+SELECT
+  COUNT(DISTINCT courier_id) AS broj_kurira,
+  ROUND(COUNT(*) / COUNT(DISTINCT courier_id), 2) AS prosek_dostava_po_kuriru
+FROM workspace.source.dostave;
+
+SELECT CONCAT('Najčešći način plaćanja je ',
+              CASE payment_type
+                WHEN '1' THEN 'kartica'
+                WHEN '2' THEN 'gotovina'
+                ELSE 'drugo' END,
+              ' sa ', COUNT(*), ' dostava.') AS ispis
+FROM workspace.source.dostave
+GROUP BY payment_type
+ORDER BY COUNT(*) DESC
+LIMIT 1;
