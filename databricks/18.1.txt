@@ -1,0 +1,96 @@
+1.1
+{{ config(
+    materialized='incremental',
+    incremental_strategy='merge',
+    unique_key=['datum_key', 'payment_type']
+) }}
+
+SELECT
+    datum_key,
+    payment_type,
+    COUNT(*) AS broj_dostava,
+    SUM(order_value) AS ukupna_vrednost,
+    AVG(order_value) AS prosecna_vrednost
+
+FROM {{ ref('fact_dostave') }}
+
+{% if is_incremental() %}
+WHERE CAST(datum_key AS STRING) >=
+      DATE_FORMAT(DATE_SUB(CURRENT_DATE(), 1), 'yyyyMMdd')
+{% endif %}
+
+GROUP BY
+    datum_key,
+    payment_type
+1.2
+_modeled.yml
+version: 2
+
+models:
+  - name: fact_dnevni_pregled_po_nacinu_placanja
+    columns:
+      - name: datum_key
+        tests:
+          - not_null
+
+      - name: payment_type
+        tests:
+          - not_null
+          - accepted_values:
+              values: [1, 2, 3]
+              config:
+                severity: warn
+
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns:
+            - datum_key
+            - payment_type
+Severity konfiguracija:
+- Kada je podešen severity: warn, test accepted_values je prijavio upozorenje (WARN), ali je dbt nastavio izvršavanje.
+- Kada je uklonjen severity: warn, test je dobio status FAIL jer je pronađena vrednost koja nije u dozvoljenoj listi.
+
+2.1
+{% macro kategorija_trajanja(kolona) %}
+
+    CASE
+        WHEN {{ kolona }} <= 30 THEN 'Kratka'
+        WHEN {{ kolona }} > 30 AND {{ kolona }} <= 60 THEN 'Srednja'
+        WHEN {{ kolona }} > 60 THEN 'Duga'
+    END
+
+{% endmacro %}
+2.2
+SELECT
+    {{ kategorija_trajanja('trajanje_min') }} AS kategorija_trajanja,
+
+    COUNT(*) AS broj_dostava,
+
+    SUM(order_value) AS ukupna_vrednost,
+
+    AVG(order_value) AS prosecna_vrednost
+
+FROM {{ ref('fact_dostave') }}
+
+GROUP BY 1
+ORDER BY 1
+2.3
+SELECT
+    {{ kategorija_trajanja('trajanje_min') }} AS kategorija_trajanja,
+
+    COUNT(*) AS broj_dostava,
+
+    SUM(order_value) AS ukupna_vrednost,
+
+    AVG(order_value) AS prosecna_vrednost
+
+FROM {{ ref('fact_dostave') }}
+
+WHERE order_value > {{ var('minimalna_vrednost') }}
+
+GROUP BY 1
+ORDER BY 1
+
+Ne, promena nije uticala na vrednost zapisanu u dbt_project.yml
+Kada pokrenemo model sa --vars '{minimalna_vrednost: 1000}', dbt privremeno koristi vrednost 1000 za to pokretanje. 
+Nakon završetka pokretanja, vrednost u dbt_project.yml ostaje 500.
