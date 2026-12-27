@@ -1,0 +1,82 @@
+1.1
+fact_mesecne_dostave_po_zoni.sql
+{{ config(
+    materialized=‘incremental’,
+    incremental_strategy=‘merge’,
+    unique_key=[‘mesec_key’, ‘zona_key’]
+) }}
+
+select date_format(datum_key, ‘yyyy-MM’) as mesec_key,
+       pickup_zona_key as zona_key,
+       count(*) as broj_dostava,
+       sum(delivery_distance) as ukupna_udaljenost_km,
+       round(avg(delivery_distance), 2) as prosecna_udaljenost_km
+
+from {{ ref(‘fact_dostave’) }}
+
+{% if is_incremental() %}
+
+where date_format(datum_key, ‘yyyy-MM’) >= (
+    select max(mesec_key)
+    from {{ this }}
+)
+
+{% endif %}
+
+group by date_format(datum_key, ‘yyyy-MM’),
+         pickup_zona_key
+
+1.2 
+agg_dostave_po_nacinu_placanja.sql
+{{ config(materialized=‘view’) }}
+
+select payment_type,
+count() as broj_dostava,
+round(sum(order_value), 2) as ukupna_vrednost,
+round(avg(order_value), 2) as prosecna_vrednost_dostave,
+round(100.0 * count() / sum(count(*)) over (), 2)
+as procenat_u_ukupnom_broju
+
+from {{ ref(‘fact_dostave’) }}
+
+2.1 
+agg_vrednost_po_sluzbi.sql
+{% set zone = [1, 2, 3] %}
+
+select s.naziv,
+       count(*) as broj_dostava,
+
+       {% for zona in zone %}
+
+       sum(case when f.pickup_zona_key = {{ zona }}
+                then 1 else 0 end) as zona_{{ zona }},
+
+       {% endfor %}
+
+       round(sum(f.delivery_fee), 2) as ukupan_iznos
+
+from {{ ref(‘fact_dostave’) }} f
+join {{ ref(‘dim_kurirska_sluzba’) }} s
+    on f.sluzba_key = s.sluzba_key
+
+group by s.naziv
+
+2.2
+agg_dostave_po_zoni.sql
+{% set samo_skupi_paketi = true %}
+
+select pickup_zona_key as zona_key,
+       count(*) as broj_dostava,
+       round(avg(order_value), 2) as prosecna_vrednost_dostave,
+       round(avg(trajanje_min), 2) as prosecno_trajanje_min
+
+from {{ ref(‘fact_dostave’) }}
+
+{% if samo_skupi_paketi %}
+
+where order_value > 1000
+
+{% endif %}
+
+group by pickup_zona_key
+
